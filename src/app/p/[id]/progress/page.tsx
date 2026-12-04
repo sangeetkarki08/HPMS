@@ -13,8 +13,8 @@ import { RecordForm } from "@/components/record-form";
 import { Badge, Bar, Empty, ErrorNote, Kpi, Modal, PageHeader } from "@/components/ui";
 import type { Field } from "@/lib/registers";
 
-const DISCIPLINES = ["Feasibility", "Permits", "Land", "Design", "Civil – Access & ropeway", "Civil – Headworks", "Underground", "Civil – Powerhouse", "Hydromechanical", "Electromechanical", "Transmission", "Testing", "Other"];
-const CORE_GROUPS = ["Civil", "Underground civil", "Hydromechanical (HM)", "Electromechanical (EM)", "Transmission line (TL)"];
+const DISCIPLINES = ["Feasibility", "Permits", "Land", "Design", "Infrastructure", "Civil – Access & ropeway", "Civil – Waterways", "Civil – Headworks", "Underground", "Civil – Powerhouse", "Hydromechanical", "Electromechanical", "Transmission", "Testing", "Other"];
+const CORE_GROUPS = ["Infrastructure", "Civil", "Underground civil", "Hydromechanical (HM)", "Electromechanical (EM)", "Transmission line (TL)"];
 const TUNNEL_WEIGHT = 10;
 const ITEM_FIELDS: Field[] = [
   { key: "phase", label: "Phase", type: "select", options: PHASES.map((p) => p.key), required: true },
@@ -57,7 +57,8 @@ export default function ProgressPage() {
     return { id: "__tunnel", phase: "construction", discipline: "Underground", site: "Tunnels & shafts", code: "UG-EXC", name: "Tunnel & shaft excavation (live from the Tunnel page)",
       unit: "m", planned_qty: len, weight: TUNNEL_WEIGHT, done: exc, actual, planned: 0, last, slip: 0, virtual: true } as ItemProgress;
   }, [faces.rows, ugEntries.rows]);
-  const phaseList = [...ip.filter((i) => i.phase === phase), ...(phase === "construction" && tunnel ? [tunnel] : [])];
+  const ugInWbs = ip.some((i) => i.phase === "construction" && discGroup(i.discipline) === "Underground civil");
+  const phaseList = [...ip.filter((i) => i.phase === phase), ...(phase === "construction" && tunnel && !ugInWbs ? [tunnel] : [])];
   const sites = [...new Set(phaseList.map((i) => i.site || "Unassigned"))].sort();
   const list = site ? phaseList.filter((i) => (i.site || "Unassigned") === site) : phaseList;
   const r = rollup(list);
@@ -83,11 +84,11 @@ export default function ProgressPage() {
       if (!it || !(Number(it.planned_qty) > 0)) continue;
       out.push({ id: e.id, d: e.entry_date, v: (Number(e.qty) / Number(it.planned_qty)) * 100 * (it.weight || 1) / W, fam: discGroup(it.discipline), site: it.site || "Unassigned", disc: it.discipline, daily: true });
     }
-    if (tunnel && phase === "construction" && tunnel.planned_qty > 0) {
+    if (tunnel && !ugInWbs && phase === "construction" && tunnel.planned_qty > 0) {
       for (const e of ugEntries.rows) out.push({ id: e.id, d: e.entry_date, v: (Number(e.excavation_m) / tunnel.planned_qty) * 100 * TUNNEL_WEIGHT / W, fam: "Underground civil", site: "Tunnels & shafts", disc: "Underground", daily: isDaily(e) });
     }
     return site ? out.filter((g) => g.site === site) : out;
-  }, [entries.rows, ugEntries.rows, phase, site, W, tunnel]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [entries.rows, ugEntries.rows, phase, site, W, tunnel, ugInWbs]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const addStandard = async (family: string) => {
     setBusy(true); setErr(null);
@@ -164,7 +165,7 @@ export default function ProgressPage() {
                 <tr className="font-medium"><td>Overall ({PHASES.find((p) => p.key === phase)?.label.toLowerCase()}{site ? `, ${site}` : ""})</td><td className="tabular-nums">{list.length}</td><td><Bar value={r.actual} planned={r.planned} /></td><td className="tabular-nums">{pct(r.actual)}</td><td className="tabular-nums">{pct(r.planned)}</td><td /><td /><td /></tr>
               </tbody></table>
             </div>
-            <div className="border-t border-slate-100 px-4 py-2 text-xs text-slate-500">Weighted by each activity's weight. Planned % assumes steady progress between planned start and finish; activities without planned dates count as 0% planned.{tunnel && phase === "construction" ? ` Tunnel & shaft excavation comes live from the Tunnel page (weight ${TUNNEL_WEIGHT}).` : ""}</div>
+            <div className="border-t border-slate-100 px-4 py-2 text-xs text-slate-500">Weighted by each activity's weight. Planned % assumes steady progress between planned start and finish; activities without planned dates count as 0% planned.{tunnel && phase === "construction" ? (ugInWbs ? ` Tunnel metres are tracked live on the Tunnel page; here underground activities count by their logged %.` : ` Tunnel & shaft excavation comes live from the Tunnel page (weight ${TUNNEL_WEIGHT}).`) : ""}</div>
           </div>
           <PeriodChart title="Progress gained" unit="%-pts" decimals={2} rows={gains} counts={(g) => g.daily} date={(g) => g.d} value={(g) => g.v} cumulativeLabel={`${PHASES.find((p) => p.key === phase)?.label} progress (%)`}
             groupings={[{ key: "fam", label: "Discipline", fn: (g) => g.fam }, { key: "site", label: "Site front", fn: (g) => g.site }, { key: "disc", label: "Sub-discipline", fn: (g) => g.disc }]}

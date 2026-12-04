@@ -14,6 +14,7 @@ export function RegisterView({ reg, extra }: { reg: Register; extra?: ReactNode 
   const t = useTable(reg.table, project.id, { order: reg.order, ascending: reg.ascending, enabled: !reg.finance || canFinance });
   const [edit, setEdit] = useState<Row | null | "new">(null);
   const [q, setQ] = useState("");
+  const [fv, setFv] = useState<Record<string, string>>({});
   const [refs, setRefs] = useState<RefOptions>({});
   const [err, setErr] = useState<string | null>(null);
 
@@ -33,8 +34,28 @@ export function RegisterView({ reg, extra }: { reg: Register; extra?: ReactNode 
   const longs = reg.fields.filter((f) => f.type === "textarea");
   const rows = useMemo(() => {
     const s = q.trim().toLowerCase();
-    return s ? t.rows.filter((r) => JSON.stringify(r).toLowerCase().includes(s)) : t.rows;
-  }, [t.rows, q]);
+    return t.rows.filter((r) => (!s || JSON.stringify(r).toLowerCase().includes(s)) && Object.entries(fv).every(([k, v]) => !v || (r[k] ?? "") === v));
+  }, [t.rows, q, fv]);
+  const filterFields = (reg.filters ?? []).map((k) => reg.fields.find((f) => f.key === k)).filter(Boolean) as Register["fields"];
+
+  const openFile = async (path: string) => {
+    const { data, error } = await supabaseBrowser().storage.from("project-files").createSignedUrl(path, 300);
+    if (error) setErr(error.message); else if (data?.signedUrl) window.open(data.signedUrl, "_blank", "noopener");
+  };
+  /** Upload any chosen files, then return values ready to save. */
+  const withUploads = async (v: Record<string, any>) => {
+    const out = { ...v };
+    for (const f of reg.fields.filter((x) => x.type === "file")) {
+      const file = out[f.key];
+      if (!(file instanceof File)) continue;
+      const folder = reg.fileFolder?.(out) ?? reg.key;
+      const path = `${project.id}/${folder}/${Date.now()}-${file.name.replace(/[^\w.-]/g, "_")}`;
+      const { error } = await supabaseBrowser().storage.from("project-files").upload(path, file);
+      if (error) throw new Error(error.message);
+      out[f.key] = path;
+    }
+    return out;
+  };
 
   if (reg.finance && !canFinance) {
     return <div className="card"><Empty>This register is limited to members with finance access. Ask the project owner for access.</Empty></div>;
@@ -46,6 +67,7 @@ export function RegisterView({ reg, extra }: { reg: Register; extra?: ReactNode 
     if (f.type === "number") return <span className="tabular-nums">{fmt(v, 2)}</span>;
     if (f.type === "checkbox") return v ? "Yes" : "";
     if (f.type === "ref") return refs[f.key]?.find((o) => o.value === v)?.label ?? "–";
+    if (f.type === "file") return v ? <button className="text-xs text-brand-600 underline" onClick={() => openFile(v)}>Open</button> : "–";
     if (f.key === "status" || f.key === "result") return <Badge tone={statusTone(v)}>{v}</Badge>;
     return v ?? "–";
   };
@@ -69,7 +91,18 @@ export function RegisterView({ reg, extra }: { reg: Register; extra?: ReactNode 
       {extra}
       <div className="card overflow-hidden">
         <div className="card-h">
-          <input className="input max-w-xs" placeholder="Search…" value={q} onChange={(e) => setQ(e.target.value)} />
+          <span className="flex flex-wrap items-center gap-2">
+            <input className="input max-w-xs" placeholder="Search…" value={q} onChange={(e) => setQ(e.target.value)} />
+            {filterFields.map((f) => {
+              const opts = [...new Set([...(f.options ?? []), ...t.rows.map((r) => r[f.key]).filter(Boolean)])];
+              return (
+                <select key={f.key} className="input w-auto py-1 text-xs" value={fv[f.key] ?? ""} onChange={(e) => setFv((p) => ({ ...p, [f.key]: e.target.value }))} aria-label={f.label}>
+                  <option value="">All {f.label.toLowerCase()}</option>
+                  {opts.map((o) => <option key={o} value={o}>{o}</option>)}
+                </select>
+              );
+            })}
+          </span>
           <span className="muted">{rows.length} records</span>
         </div>
         {t.loading ? <Empty>Loading…</Empty> : rows.length === 0 ? <Empty>No records yet.{canWrite ? " Click “+ Add” to create the first one." : ""}</Empty> : (
@@ -105,7 +138,7 @@ export function RegisterView({ reg, extra }: { reg: Register; extra?: ReactNode 
       <Modal open={edit !== null} onClose={() => setEdit(null)} title={edit === "new" ? `Add — ${reg.title}` : `Edit — ${reg.title}`} wide={longs.length > 1}>
         {edit !== null ? (
           <RecordForm fields={reg.fields} row={edit === "new" ? null : edit} refs={refs} onCancel={() => setEdit(null)}
-            onSubmit={async (v) => { if (edit === "new") await t.insert(v); else await t.update(edit.id, v); setEdit(null); }} />
+            onSubmit={async (raw) => { const v = await withUploads(raw); if (edit === "new") await t.insert(v); else await t.update(edit.id, v); setEdit(null); }} />
         ) : null}
       </Modal>
     </div>

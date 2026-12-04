@@ -50,12 +50,13 @@ type Props = {
   cumulativeLabel?: string;
   decimals?: number;
   note?: string;
+  defaultGran?: Gran;
 };
 
 /** Stacked bars per day / week / month, split by a chosen grouping, with an optional cumulative line. */
-export function PeriodChart({ title, rows, counts, date, value, unit, groupings, cumulative = true, cumulativeLabel = "Cumulative", decimals = 1, note }: Props) {
-  const [gran, setGran] = useState<Gran>("week");
-  const [range, setRange] = useState(26);
+export function PeriodChart({ title, rows, counts, date, value, unit, groupings, cumulative = true, cumulativeLabel = "Cumulative", decimals = 1, note, defaultGran = "week" }: Props) {
+  const [gran, setGran] = useState<Gran>(defaultGran);
+  const [range, setRange] = useState(defaultGran === "month" ? 0 : defaultGran === "day" ? 30 : 26);
   const [gk, setGk] = useState(groupings[0]?.key);
   const grouping = groupings.find((g) => g.key === gk) ?? groupings[0];
 

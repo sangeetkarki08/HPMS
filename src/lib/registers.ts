@@ -2,7 +2,7 @@ import { STOP_CATEGORIES } from "./catalog";
 import { daysBetween, today } from "./util";
 import type { Row } from "./hooks";
 
-export type FieldType = "text" | "textarea" | "number" | "date" | "select" | "checkbox" | "ref";
+export type FieldType = "text" | "textarea" | "number" | "date" | "select" | "checkbox" | "ref" | "file";
 export type Field = {
   key: string;
   label: string;
@@ -27,6 +27,10 @@ export type Register = {
   /** tone for a row: highlight overdue/expiring etc. */
   flag?: (r: Row) => "red" | "amber" | null;
   kpis?: (rows: Row[]) => { label: string; value: string; tone?: string }[];
+  /** select fields offered as quick filters above the table */
+  filters?: string[];
+  /** storage folder for file fields; a function can route confidential rows elsewhere */
+  fileFolder?: (r: Record<string, any>) => string;
 };
 
 const expiring = (d?: string | null) => (d ? daysBetween(today(), d) : null);
@@ -245,18 +249,25 @@ export const REGISTERS: Register[] = [
     blurb: "Budget against commitments and actual spend by cost head.",
     order: "cost_head", ascending: true,
     fields: [
+      { key: "category", label: "Group (bank head)" },
       { key: "cost_head", label: "Cost head", required: true },
       { key: "budget", label: "Budget", type: "number" },
-      { key: "committed", label: "Committed", type: "number" },
-      { key: "spent", label: "Spent", type: "number" },
+      { key: "committed", label: "Committed (contract value)", type: "number" },
+      { key: "spent", label: "Spent (expenses)", type: "number" },
+      { key: "advance", label: "Advances paid", type: "number" },
+      { key: "remarks", label: "Remarks", type: "textarea" },
     ],
-    flag: (r) => (Number(r.committed) > Number(r.budget) ? "red" : null),
-    kpis: (rows) => [
-      { label: "Budget", value: money(s(rows, "budget")) },
-      { label: "Committed", value: money(s(rows, "committed")) },
-      { label: "Spent", value: money(s(rows, "spent")), tone: "green" },
-      { label: "Over budget heads", value: n(rows, (r) => Number(r.committed) > Number(r.budget)), tone: "red" },
-    ],
+    filters: ["category"],
+    flag: (r) => (Number(r.committed) > Number(r.budget) || Number(r.spent) + Number(r.advance) > Number(r.budget) ? "red" : null),
+    kpis: (rows) => {
+      const b = s(rows, "budget"), used = s(rows, "spent") + s(rows, "advance");
+      return [
+        { label: "Budget", value: money(b) },
+        { label: "Spent + advances", value: money(used), tone: "green" },
+        { label: "Financial progress", value: b ? `${((used / b) * 100).toFixed(2)}%` : "–" },
+        { label: "Over budget heads", value: n(rows, (r) => Number(r.spent) + Number(r.advance) > Number(r.budget)), tone: "red" },
+      ];
+    },
   },
   {
     key: "funding", table: "funding_sources", title: "Funding & drawdowns", group: "Commercial", finance: true,
@@ -265,16 +276,19 @@ export const REGISTERS: Register[] = [
     fields: [
       { key: "source", label: "Source", required: true },
       { key: "kind", label: "Type", type: "select", options: ["Equity", "Debt", "IPO", "Grant"], def: "Debt" },
-      { key: "committed", label: "Committed", type: "number" },
-      { key: "drawn", label: "Drawn", type: "number" },
+      { key: "lender", label: "Bank / lender(s)" },
+      { key: "committed", label: "Committed / sanctioned", type: "number" },
+      { key: "drawn", label: "Drawn to date", type: "number" },
+      { key: "as_of", label: "As of", type: "date" },
       { key: "interest_pct", label: "Interest %", type: "number" },
+      { key: "remarks", label: "Remarks", type: "textarea" },
     ],
     kpis: (rows) => {
-      const debt = s(rows.filter((r) => r.kind === "Debt"), "committed"), eq = s(rows.filter((r) => r.kind !== "Debt"), "committed");
+      const dd = s(rows.filter((r) => r.kind === "Debt"), "drawn"), de = s(rows.filter((r) => r.kind !== "Debt"), "drawn");
       return [
-        { label: "Committed", value: money(debt + eq) },
-        { label: "Drawn", value: money(s(rows, "drawn")), tone: "green" },
-        { label: "Debt : equity", value: debt + eq ? `${Math.round((debt / (debt + eq)) * 100)} : ${Math.round((eq / (debt + eq)) * 100)}` : "–" },
+        { label: "Committed", value: money(s(rows, "committed")) },
+        { label: "Drawn", value: money(dd + de), tone: "green" },
+        { label: "Drawn debt : equity", value: dd + de ? `${((dd / (dd + de)) * 100).toFixed(1)} : ${((de / (dd + de)) * 100).toFixed(1)}` : "–" },
       ];
     },
   },
@@ -301,5 +315,124 @@ export const REGISTERS: Register[] = [
     ],
   },
 ];
+
+export const CORR_CATEGORIES = ["Claim / EoT", "Instruction / site order", "Payment / IPC", "Approval request", "Approval / consent", "Notice", "Variation", "Force majeure", "Drawing / design", "Meeting / minutes", "Loan / disbursement", "Insurance", "Permit / licence", "General"];
+export const PARTY_TYPES = ["Contractor", "Consultant", "Bank / lender", "Government / regulator", "NEA / grid", "Supplier", "Insurance", "Community / local", "Other"];
+export const DRAWING_AREAS = ["General layout", "Headworks", "Waterways – HRT", "Waterways – Adits", "Waterways – Pressure shaft / penstock", "Waterways – Anchor blocks", "Surge shaft", "Powerhouse & switchyard", "Temporary works", "Access & ropeway", "Hydromechanical", "Electromechanical", "Transmission line", "Standard details", "Other"];
+
+REGISTERS.push(
+  {
+    key: "correspondence", table: "correspondence", title: "Correspondence", group: "Communication",
+    blurb: "Letters in and out with contractors, consultant, banks, government and others: reference, dates, reply due and the scanned letter.",
+    order: "letter_date",
+    filters: ["direction", "party_type", "category", "status"],
+    fileFolder: (r) => (r.confidential ? "confidential/letters" : "letters"),
+    fields: [
+      { key: "letter_date", label: "Letter date", type: "date", required: true, def: "today" },
+      { key: "direction", label: "In / out", type: "select", options: ["Incoming", "Outgoing"], required: true, def: "Incoming" },
+      { key: "party_type", label: "Party type", type: "select", options: PARTY_TYPES },
+      { key: "party", label: "From / to (organisation)", required: true },
+      { key: "ref_no", label: "Reference no." },
+      { key: "subject", label: "Subject", required: true },
+      { key: "category", label: "Category", type: "select", options: CORR_CATEGORIES },
+      { key: "received_on", label: "Received / sent on", type: "date", table: false },
+      { key: "reply_required", label: "Reply required", type: "checkbox", table: false },
+      { key: "reply_due", label: "Reply due", type: "date" },
+      { key: "status", label: "Status", type: "select", options: ["Open", "Awaiting reply", "Replied", "Closed", "For information"], def: "Open" },
+      { key: "replied_on", label: "Replied on", type: "date", table: false },
+      { key: "reply_ref", label: "Reply reference", table: false },
+      { key: "confidential", label: "Confidential (owner & finance only)", type: "checkbox", table: false },
+      { key: "attachment", label: "Scanned letter", type: "file" },
+      { key: "summary", label: "Summary", type: "textarea" },
+      { key: "action_taken", label: "Action / response", type: "textarea" },
+    ],
+    flag: (r) => (r.reply_required && !["Replied", "Closed"].includes(r.status) && r.reply_due ? (r.reply_due < today() ? "red" : daysBetween(today(), r.reply_due) <= 3 ? "amber" : null) : null),
+    kpis: (rows) => [
+      { label: "Incoming", value: n(rows, (r) => r.direction === "Incoming") },
+      { label: "Outgoing", value: n(rows, (r) => r.direction === "Outgoing") },
+      { label: "Awaiting reply", value: n(rows, (r) => r.reply_required && !["Replied", "Closed"].includes(r.status)), tone: "amber" },
+      { label: "Reply overdue", value: n(rows, (r) => r.reply_required && !["Replied", "Closed"].includes(r.status) && r.reply_due && r.reply_due < today()), tone: "red" },
+    ],
+  },
+  {
+    key: "drawings", table: "drawings", title: "IFC drawings", group: "Design",
+    blurb: "Issued-for-construction drawings and transmittals received from the design consultant, by area, with revision and status.",
+    order: "issued_on",
+    filters: ["area", "discipline", "stage"],
+    fileFolder: () => "drawings",
+    fields: [
+      { key: "transmittal_no", label: "IFC / transmittal no.", required: true },
+      { key: "title", label: "Title", required: true },
+      { key: "area", label: "Area", type: "select", options: DRAWING_AREAS },
+      { key: "discipline", label: "Discipline", type: "select", options: ["Civil", "Hydromechanical", "Electromechanical", "Transmission", "Temporary works"] },
+      { key: "drawing_nos", label: "Drawing nos.", table: false },
+      { key: "revision", label: "Rev." },
+      { key: "stage", label: "Status", type: "select", options: ["Issued for construction", "For approval", "Approved", "Comments issued", "Superseded", "As-built"], def: "Issued for construction" },
+      { key: "issued_by", label: "Issued by", table: false },
+      { key: "issued_on", label: "Issued on", type: "date" },
+      { key: "received_on", label: "Received at site", type: "date", table: false },
+      { key: "attachment", label: "Drawing / transmittal file", type: "file" },
+      { key: "remarks", label: "Remarks", type: "textarea" },
+    ],
+    flag: (r) => (r.stage === "Superseded" ? "amber" : null),
+    kpis: (rows) => [
+      { label: "IFC packages", value: String(rows.length) },
+      { label: "Issued last 90 days", value: n(rows, (r) => r.issued_on && daysBetween(r.issued_on, today()) <= 90), tone: "green" },
+      { label: "Superseded", value: n(rows, (r) => r.stage === "Superseded"), tone: "amber" },
+      { label: "Awaiting approval", value: n(rows, (r) => ["For approval", "Comments issued"].includes(r.stage)), tone: "amber" },
+    ],
+  },
+  {
+    key: "milestones", table: "schedule_milestones", title: "Key dates & milestones", group: "Schedule",
+    blurb: "Contract, approval, financing and construction milestones with baseline, forecast and actual dates (RCOD tracking included).",
+    order: "baseline_date", ascending: true,
+    filters: ["category", "status"],
+    fields: [
+      { key: "name", label: "Milestone", required: true },
+      { key: "category", label: "Category", type: "select", options: ["Approval", "Contract", "Financial", "Construction", "RCOD / COD", "Commissioning", "Other"] },
+      { key: "site", label: "Site / package" },
+      { key: "baseline_date", label: "Baseline / original", type: "date" },
+      { key: "forecast_date", label: "Forecast", type: "date" },
+      { key: "actual_date", label: "Actual", type: "date" },
+      { key: "status", label: "Status", type: "select", options: ["Planned", "On track", "At risk", "Delayed", "Achieved"], def: "Planned" },
+      { key: "responsible", label: "Responsible" },
+      { key: "remarks", label: "Remarks", type: "textarea" },
+    ],
+    flag: (r) => (r.actual_date ? null : (r.forecast_date ?? r.baseline_date) && (r.forecast_date ?? r.baseline_date) < today() ? "red" : r.status === "At risk" || r.status === "Delayed" ? "amber" : null),
+    kpis: (rows) => [
+      { label: "Achieved", value: n(rows, (r) => !!r.actual_date), tone: "green" },
+      { label: "Next 90 days", value: n(rows, (r) => !r.actual_date && !!(r.forecast_date ?? r.baseline_date) && daysBetween(today(), r.forecast_date ?? r.baseline_date) >= 0 && daysBetween(today(), r.forecast_date ?? r.baseline_date) <= 90) },
+      { label: "Overdue / delayed", value: n(rows, (r) => !r.actual_date && (((r.forecast_date ?? r.baseline_date) ?? "9999") < today() || r.status === "Delayed")), tone: "red" },
+    ],
+  },
+  {
+    key: "reported", table: "progress_reports", title: "Reported progress", group: "Reporting",
+    blurb: "Official workstream percentages as reported to the bank, board or NEA in each period's report.",
+    order: "as_of",
+    filters: ["basis", "workstream"],
+    fields: [
+      { key: "as_of", label: "As of", type: "date", required: true },
+      { key: "period_label", label: "Period (e.g. Mangsir 2083)" },
+      { key: "basis", label: "Report", type: "select", options: ["Bank presentation", "Monthly review", "NEA / DoED"], def: "Bank presentation", required: true },
+      { key: "workstream", label: "Workstream", type: "select", options: ["Overall", "Infrastructure", "Civil", "Hydro-mechanical", "Electro-mechanical", "Transmission line"], required: true },
+      { key: "physical_pct", label: "Physical %", type: "number" },
+      { key: "financial_pct", label: "Financial %", type: "number" },
+      { key: "remarks", label: "Remarks", type: "textarea" },
+    ],
+  },
+  {
+    key: "finsnap", table: "financial_snapshots", title: "Expenditure & drawdown history", group: "Commercial", finance: true,
+    blurb: "Cumulative expenditure (incl. advances), loan and equity drawn at each reporting date.",
+    order: "as_of",
+    fields: [
+      { key: "as_of", label: "As of", type: "date", required: true },
+      { key: "period_label", label: "Period" },
+      { key: "spent", label: "Cumulative spent + advances", type: "number", required: true },
+      { key: "loan_drawn", label: "Loan drawn", type: "number" },
+      { key: "equity_drawn", label: "Equity drawn", type: "number" },
+      { key: "remarks", label: "Remarks", type: "textarea" },
+    ],
+  },
+);
 
 export const registerByKey = (k: string) => REGISTERS.find((r) => r.key === k);

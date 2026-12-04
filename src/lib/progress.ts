@@ -87,10 +87,11 @@ export const faceSite = (face: Row | undefined, structs: Row[]) =>
   face ? (face.site || structs.find((s) => s.id === face.structure_id)?.name || face.name) : "Unassigned";
 
 /** Discipline families used for the all-works overview. */
-export const DISC_GROUPS = ["Civil", "Underground civil", "Hydromechanical (HM)", "Electromechanical (EM)", "Transmission line (TL)", "Testing", "Pre-construction"] as const;
+export const DISC_GROUPS = ["Infrastructure", "Civil", "Underground civil", "Hydromechanical (HM)", "Electromechanical (EM)", "Transmission line (TL)", "Testing", "Pre-construction"] as const;
 export function discGroup(d?: string | null): string {
   const s = (d ?? "").toLowerCase();
   if (s.startsWith("underground")) return "Underground civil";
+  if (s.startsWith("infrastructure") || s.includes("access & ropeway")) return "Infrastructure";
   if (s.startsWith("civil")) return "Civil";
   if (s.startsWith("hydromech")) return "Hydromechanical (HM)";
   if (s.startsWith("electromech")) return "Electromechanical (EM)";

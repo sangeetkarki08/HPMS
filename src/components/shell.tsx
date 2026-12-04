@@ -11,7 +11,9 @@ type Item = { href: string; label: string; finance?: boolean };
 const NAV: { group: string; items: Item[] }[] = [
   { group: "Overview", items: [
     { href: "", label: "Dashboard" },
+    { href: "/reporting", label: "Bank & progress reporting" },
     { href: "/messages", label: "Messages" },
+    { href: "/correspondence", label: "Correspondence (letters)" },
     { href: "/tasks", label: "Tasks & instructions" },
     { href: "/decisions", label: "Decisions" },
   ]},
@@ -22,6 +24,8 @@ const NAV: { group: string; items: Item[] }[] = [
   ]},
   { group: "Construction", items: [
     { href: "/progress", label: "Progress (all works)" },
+    { href: "/schedule", label: "Schedule & milestones" },
+    { href: "/drawings", label: "IFC drawings" },
     { href: "/underground", label: "Tunnel, shafts & penstock" },
     { href: "/stoppages", label: "Stoppages & delays" },
     { href: "/r/reports", label: "Daily site reports" },
@@ -38,6 +42,7 @@ const NAV: { group: string; items: Item[] }[] = [
     { href: "/r/payments", label: "Payment certificates", finance: true },
     { href: "/r/budget", label: "Budget & cost", finance: true },
     { href: "/r/funding", label: "Funding", finance: true },
+    { href: "/r/finsnap", label: "Expenditure history", finance: true },
   ]},
   { group: "Governance", items: [
     { href: "/documents", label: "Documents" },

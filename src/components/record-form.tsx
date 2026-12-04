@@ -20,6 +20,7 @@ export function cleanValues(fields: Field[], v: Record<string, any>) {
   for (const f of fields) {
     let x = v[f.key];
     if (f.type === "checkbox") x = !!x;
+    else if (f.type === "file") x = x instanceof File ? x : x || null;
     else if (x === "" || x === undefined) x = null;
     else if (f.type === "number") x = Number(x);
     out[f.key] = x;
@@ -66,6 +67,11 @@ export function RecordForm({ fields, row, refs = {}, onSubmit, onCancel, submitL
                       <option value="">—</option>
                       {f.options?.map((o) => <option key={o} value={o}>{o}</option>)}
                     </select>
+                  ) : f.type === "file" ? (
+                    <span className="block">
+                      <input className="input" type="file" accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.dwg,.zip" onChange={(e) => set(e.target.files?.[0] ?? (row?.[f.key] ?? ""))} />
+                      {typeof v[f.key] === "string" && v[f.key] ? <span className="mt-1 block text-xs text-slate-500">Current: {String(v[f.key]).split("/").pop()} (choose a file to replace)</span> : null}
+                    </span>
                   ) : f.type === "ref" ? (
                     <select className="input" value={v[f.key] ?? ""} onChange={(e) => set(e.target.value)} required={f.required}>
                       <option value="">—</option>
