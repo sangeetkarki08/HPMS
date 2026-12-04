@@ -11,7 +11,7 @@ import { RecordForm } from "@/components/record-form";
 import { Badge, Bar, Empty, ErrorNote, Kpi, Modal, PageHeader } from "@/components/ui";
 import type { Field } from "@/lib/registers";
 
-const DISCIPLINES = ["Feasibility", "Permits", "Land", "Design", "Civil – Headworks", "Underground", "Civil – Powerhouse", "Hydromechanical", "Electromechanical", "Transmission", "Testing", "Other"];
+const DISCIPLINES = ["Feasibility", "Permits", "Land", "Design", "Civil – Access & ropeway", "Civil – Headworks", "Underground", "Civil – Powerhouse", "Hydromechanical", "Electromechanical", "Transmission", "Testing", "Other"];
 const ITEM_FIELDS: Field[] = [
   { key: "phase", label: "Phase", type: "select", options: PHASES.map((p) => p.key), required: true },
   { key: "discipline", label: "Discipline", type: "select", options: DISCIPLINES, required: true },

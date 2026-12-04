@@ -174,11 +174,11 @@ export const WBS_TEMPLATE: Record<Phase, W[]> = {
 export const UG_KINDS = ["Headrace tunnel", "Tailrace tunnel", "Adit", "Surge shaft", "Pressure shaft", "Penstock"];
 export const STOP_CATEGORIES: Record<string, string[]> = {
   Manpower: ["Labour shortage", "Strike / bandh", "Festival leave", "Skilled operator absent"],
-  Material: ["Explosives not available", "Cement shortage", "Steel ribs not available", "Shotcrete material"],
+  Material: ["Explosives not available", "Detonators (ED) not available", "Diesel not available", "Cement shortage", "Steel ribs not available", "Shotcrete material"],
   Equipment: ["Jumbo breakdown", "Loader/mucker breakdown", "Ventilation failure", "Power cut / DG failure", "Pump failure"],
   Geology: ["Poor rock / collapse", "Water ingress", "Squeezing ground"],
   Weather: ["Monsoon / landslide", "Road blocked"],
-  Other: ["Local obstruction", "Design awaited", "Other"],
+  Other: ["Contractor delay", "Festival holiday", "Local obstruction", "Design awaited", "Other"],
 };
 export const ROLES = ["owner", "admin", "consultant", "contractor", "lender", "government", "viewer"] as const;
 export type Role = (typeof ROLES)[number];
