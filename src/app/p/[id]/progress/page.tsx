@@ -2,19 +2,24 @@
 import { FormEvent, useMemo, useState } from "react";
 import { useProject } from "@/components/project-context";
 import { useTable, type Row } from "@/lib/hooks";
-import { itemProgress, rollup, status } from "@/lib/progress";
-import { PHASES, type Phase } from "@/lib/catalog";
+import { DISC_GROUPS, discGroup, faceState, isDaily, itemProgress, rollup, status, type ItemProgress } from "@/lib/progress";
+import { PHASES, WBS_TEMPLATE, type Phase } from "@/lib/catalog";
 import { seedWbs } from "@/lib/seed";
-import { downloadText, fdate, fmt, groupBy, pct, toCSV, today } from "@/lib/util";
+import { downloadText, fdate, fmt, groupBy, pct, sum, toCSV, today } from "@/lib/util";
+import { PeriodChart } from "@/components/period-chart";
+import Link from "next/link";
 import { supabaseBrowser } from "@/lib/supabase/client";
 import { RecordForm } from "@/components/record-form";
 import { Badge, Bar, Empty, ErrorNote, Kpi, Modal, PageHeader } from "@/components/ui";
 import type { Field } from "@/lib/registers";
 
 const DISCIPLINES = ["Feasibility", "Permits", "Land", "Design", "Civil – Access & ropeway", "Civil – Headworks", "Underground", "Civil – Powerhouse", "Hydromechanical", "Electromechanical", "Transmission", "Testing", "Other"];
+const CORE_GROUPS = ["Civil", "Underground civil", "Hydromechanical (HM)", "Electromechanical (EM)", "Transmission line (TL)"];
+const TUNNEL_WEIGHT = 10;
 const ITEM_FIELDS: Field[] = [
   { key: "phase", label: "Phase", type: "select", options: PHASES.map((p) => p.key), required: true },
   { key: "discipline", label: "Discipline", type: "select", options: DISCIPLINES, required: true },
+  { key: "site", label: "Site / front (e.g. Headworks, Powerhouse, Adit 1)" },
   { key: "code", label: "Code" },
   { key: "name", label: "Activity", required: true },
   { key: "unit", label: "Unit", def: "%" },
@@ -36,17 +41,70 @@ export default function ProgressPage() {
   const [log, setLog] = useState<Row | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [view, setView] = useState<"family" | "site">("family");
+  const [site, setSite] = useState("");
+  const faces = useTable("ug_faces", project.id, { ascending: true });
+  const ugEntries = useTable("ug_entries", project.id, { order: "entry_date" });
 
   const ip = useMemo(() => itemProgress(items.rows, entries.rows), [items.rows, entries.rows]);
-  const list = ip.filter((i) => i.phase === phase);
+  // Tunnel & shaft excavation from the Tunnel page, rolled in as one underground activity.
+  const tunnel = useMemo<ItemProgress | null>(() => {
+    if (!faces.rows.length) return null;
+    const len = sum(faces.rows, (f) => Math.abs(f.end_ch - f.start_ch));
+    const exc = sum(faces.rows, (f) => faceState(f, ugEntries.rows).exc);
+    const last = ugEntries.rows.find((e) => isDaily(e) && Number(e.excavation_m) > 0)?.entry_date;
+    const actual = len ? (exc / len) * 100 : 0;
+    return { id: "__tunnel", phase: "construction", discipline: "Underground", site: "Tunnels & shafts", code: "UG-EXC", name: "Tunnel & shaft excavation (live from the Tunnel page)",
+      unit: "m", planned_qty: len, weight: TUNNEL_WEIGHT, done: exc, actual, planned: 0, last, slip: 0, virtual: true } as ItemProgress;
+  }, [faces.rows, ugEntries.rows]);
+  const phaseList = [...ip.filter((i) => i.phase === phase), ...(phase === "construction" && tunnel ? [tunnel] : [])];
+  const sites = [...new Set(phaseList.map((i) => i.site || "Unassigned"))].sort();
+  const list = site ? phaseList.filter((i) => (i.site || "Unassigned") === site) : phaseList;
   const r = rollup(list);
   const groups = [...groupBy(list, (i) => i.discipline)];
   const delayed = list.filter((i) => status(i.slip, i.actual).tone === "red").length;
 
+  const overview = (() => {
+    const by = groupBy(list, (i) => (view === "family" ? discGroup(i.discipline) : i.site || "Unassigned"));
+    const keys = view === "family"
+      ? [...(phase === "construction" ? CORE_GROUPS : []), ...DISC_GROUPS.filter((g) => by.has(g) && !(phase === "construction" && CORE_GROUPS.includes(g)))]
+      : [...by.keys()].sort();
+    return keys.map((k) => ({ k, rows: by.get(k) ?? [] }));
+  })();
+
+  // Progress gained per period, in weighted %-points of the phase, from every logged quantity.
+  const W = sum(phaseList, (i) => i.weight || 1);
+  const itemById = new Map(phaseList.map((i) => [i.id, i]));
+  const gains = useMemo(() => {
+    const out: Row[] = [];
+    if (!W) return out;
+    for (const e of entries.rows) {
+      const it = itemById.get(e.wbs_item_id);
+      if (!it || !(Number(it.planned_qty) > 0)) continue;
+      out.push({ id: e.id, d: e.entry_date, v: (Number(e.qty) / Number(it.planned_qty)) * 100 * (it.weight || 1) / W, fam: discGroup(it.discipline), site: it.site || "Unassigned", disc: it.discipline, daily: true });
+    }
+    if (tunnel && phase === "construction" && tunnel.planned_qty > 0) {
+      for (const e of ugEntries.rows) out.push({ id: e.id, d: e.entry_date, v: (Number(e.excavation_m) / tunnel.planned_qty) * 100 * TUNNEL_WEIGHT / W, fam: "Underground civil", site: "Tunnels & shafts", disc: "Underground", daily: isDaily(e) });
+    }
+    return site ? out.filter((g) => g.site === site) : out;
+  }, [entries.rows, ugEntries.rows, phase, site, W, tunnel]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const addStandard = async (family: string) => {
+    setBusy(true); setErr(null);
+    try {
+      const have = new Set(items.rows.filter((i) => i.phase === phase).map((i) => i.name));
+      const todo = WBS_TEMPLATE[phase].filter(([d, n]) => discGroup(d) === family && !have.has(n));
+      if (!todo.length) throw new Error("All standard activities for this discipline are already in the list.");
+      await seedWbs(project.id, phase, project.construction_start ?? today(), 36, (d, n) => discGroup(d) === family && !have.has(n));
+      await items.reload();
+    } catch (e: any) { setErr(e.message); }
+    setBusy(false);
+  };
+
   const exportCsv = () => downloadText(`progress-${phase}-${today()}.csv`, toCSV(list.map((i) => ({ ...i, actual: i.actual.toFixed(1), planned: i.planned.toFixed(1) })), [
     { key: "code", label: "Code" }, { key: "discipline", label: "Discipline" }, { key: "name", label: "Activity" }, { key: "unit", label: "Unit" },
     { key: "planned_qty", label: "Planned qty" }, { key: "done", label: "Done qty" }, { key: "planned", label: "Planned %" }, { key: "actual", label: "Actual %" },
-    { key: "planned_start", label: "Planned start" }, { key: "planned_finish", label: "Planned finish" }, { key: "contractor", label: "Contractor" },
+    { key: "planned_start", label: "Planned start" }, { key: "planned_finish", label: "Planned finish" }, { key: "site", label: "Site" }, { key: "contractor", label: "Contractor" },
   ]));
 
   return (
@@ -68,6 +126,51 @@ export default function ProgressPage() {
         <Kpi label="Delayed activities" value={delayed} tone={delayed ? "red" : "green"} />
       </div>
       <ErrorNote msg={items.error || entries.error || err} />
+      {phaseList.length ? (
+        <div className="mb-5 space-y-5">
+          <div className="card overflow-hidden">
+            <div className="card-h flex-wrap gap-2">
+              <span className="card-t">Progress by {view === "family" ? "discipline" : "site front"}{site ? <span className="font-normal text-slate-500"> · {site}</span> : null}</span>
+              <span className="flex flex-wrap items-center gap-2">
+                <span className="flex rounded-lg bg-slate-100 p-0.5 text-xs">
+                  {([["family", "Discipline"], ["site", "Site front"]] as const).map(([k, l]) => (
+                    <button key={k} onClick={() => setView(k)} className={`rounded-md px-2.5 py-1 ${view === k ? "bg-white font-medium shadow-sm" : "text-slate-600"}`}>{l}</button>
+                  ))}
+                </span>
+                <select className="input w-auto py-1 text-xs" value={site} onChange={(e) => setSite(e.target.value)} aria-label="Site filter">
+                  <option value="">All sites</option>{sites.map((x) => <option key={x} value={x}>{x}</option>)}
+                </select>
+              </span>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="tbl"><thead><tr><th>{view === "family" ? "Discipline" : "Site front"}</th><th>Activities</th><th className="w-56">Progress (| = planned)</th><th>Actual</th><th>Planned</th><th>Status</th><th>Last entry</th><th /></tr></thead><tbody>
+                {overview.map(({ k, rows }) => {
+                  const g = rollup(rows), st = status(g.actual - g.planned, g.actual);
+                  const last = rows.reduce<string | undefined>((m, i) => (i.last && (!m || i.last > m) ? i.last : m), undefined);
+                  const extra = view === "family" ? [...new Set(rows.map((i) => i.site).filter(Boolean))].join(", ") : [...new Set(rows.map((i) => discGroup(i.discipline)))].join(", ");
+                  return (
+                    <tr key={k}>
+                      <td className="font-medium">{k}{extra ? <div className="text-xs font-normal text-slate-500">{extra}</div> : null}</td>
+                      <td className="tabular-nums">{rows.length}</td>
+                      <td>{rows.length ? <Bar value={g.actual} planned={g.planned} tone={st.tone === "green" ? undefined : st.tone} /> : <span className="text-xs text-slate-400">No activities yet</span>}</td>
+                      <td className="tabular-nums">{rows.length ? pct(g.actual) : "–"}</td>
+                      <td className="tabular-nums">{rows.length ? pct(g.planned) : "–"}</td>
+                      <td>{rows.length ? <Badge tone={st.tone}>{st.label}</Badge> : null}</td>
+                      <td className="whitespace-nowrap text-xs">{fdate(last)}</td>
+                      <td className="text-right">{!rows.length && canWrite && view === "family" && WBS_TEMPLATE[phase].some(([d]) => discGroup(d) === k) ? <button className="btn btn-sm" disabled={busy} onClick={() => addStandard(k)}>Add standard activities</button> : null}</td>
+                    </tr>
+                  );
+                })}
+                <tr className="font-medium"><td>Overall ({PHASES.find((p) => p.key === phase)?.label.toLowerCase()}{site ? `, ${site}` : ""})</td><td className="tabular-nums">{list.length}</td><td><Bar value={r.actual} planned={r.planned} /></td><td className="tabular-nums">{pct(r.actual)}</td><td className="tabular-nums">{pct(r.planned)}</td><td /><td /><td /></tr>
+              </tbody></table>
+            </div>
+            <div className="border-t border-slate-100 px-4 py-2 text-xs text-slate-500">Weighted by each activity's weight. Planned % assumes steady progress between planned start and finish; activities without planned dates count as 0% planned.{tunnel && phase === "construction" ? ` Tunnel & shaft excavation comes live from the Tunnel page (weight ${TUNNEL_WEIGHT}).` : ""}</div>
+          </div>
+          <PeriodChart title="Progress gained" unit="%-pts" decimals={2} rows={gains} counts={(g) => g.daily} date={(g) => g.d} value={(g) => g.v} cumulativeLabel={`${PHASES.find((p) => p.key === phase)?.label} progress (%)`}
+            groupings={[{ key: "fam", label: "Discipline", fn: (g) => g.fam }, { key: "site", label: "Site front", fn: (g) => g.site }, { key: "disc", label: "Sub-discipline", fn: (g) => g.disc }]}
+            note="Each bar is the share of the whole phase completed in that day, week or month (weighted). The line is cumulative phase progress." />
+        </div>
+      ) : null}
       {items.loading ? <Empty>Loading…</Empty> : list.length === 0 ? (
         <div className="card"><Empty>No activities in this phase yet.
           {canWrite ? <div className="mt-3"><button className="btn" disabled={busy} onClick={async () => {
@@ -89,14 +192,14 @@ export default function ProgressPage() {
                       const s = status(i.slip, i.actual);
                       return (
                         <tr key={i.id}>
-                          <td><span className="text-xs text-slate-400">{i.code} </span>{i.name}{i.contractor ? <div className="text-xs text-slate-500">{i.contractor}</div> : null}</td>
+                          <td><span className="text-xs text-slate-400">{i.code} </span>{i.name}{i.site || i.contractor ? <div className="text-xs text-slate-500">{[i.site, i.contractor].filter(Boolean).join(" · ")}</div> : null}</td>
                           <td className="whitespace-nowrap tabular-nums">{fmt(i.done, 1)} / {fmt(i.planned_qty)} {i.unit}</td>
                           <td><Bar value={i.actual} planned={i.planned} tone={s.tone === "green" ? undefined : s.tone} /><div className="mt-0.5 text-xs text-slate-500">{pct(i.actual)} vs {pct(i.planned)}</div></td>
                           <td className="whitespace-nowrap text-xs">{fdate(i.planned_start)} → {fdate(i.planned_finish)}</td>
                           <td className="whitespace-nowrap text-xs">{fdate(i.last)}</td>
                           <td><Badge tone={s.tone}>{s.label}</Badge></td>
                           <td className="whitespace-nowrap text-right">
-                            {canWrite ? <><button className="btn btn-sm btn-primary" onClick={() => setLog(i)}>Log</button> <button className="btn btn-sm" onClick={() => setEdit(i)}>Edit</button></> : <button className="btn btn-sm" onClick={() => setLog(i)}>History</button>}
+                            {i.virtual ? <Link className="btn btn-sm" href={`/p/${project.id}/underground`}>Open</Link> : canWrite ? <><button className="btn btn-sm btn-primary" onClick={() => setLog(i)}>Log</button> <button className="btn btn-sm" onClick={() => setEdit(i)}>Edit</button></> : <button className="btn btn-sm" onClick={() => setLog(i)}>History</button>}
                           </td>
                         </tr>
                       );

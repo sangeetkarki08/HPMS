@@ -24,14 +24,15 @@ export async function seedLifecycle(pid: string) {
 }
 
 /** Add template activities for a phase, spreading planned dates from `start`. */
-export async function seedWbs(pid: string, phase: Phase, start: string, months = 36) {
+export async function seedWbs(pid: string, phase: Phase, start: string, months = 36, only?: (discipline: string, name: string) => boolean) {
   const list = WBS_TEMPLATE[phase];
   const span = months * 30;
-  const rows = list.map(([discipline, name, unit, qty, weight], i) => {
+  const rows = list.flatMap(([discipline, name, unit, qty, weight], i) => {
+    if (only && !only(discipline, name)) return [];
     const s = Math.round((i / list.length) * span * 0.45);
     const len = Math.round(span * 0.35 + (i % 5) * span * 0.08);
-    return { project_id: pid, phase, discipline, name, unit, planned_qty: qty, weight, code: `${phase.slice(0, 2).toUpperCase()}-${String(i + 1).padStart(2, "0")}`,
-      planned_start: addDays(start, s), planned_finish: addDays(start, Math.min(span, s + len)) };
+    return [{ project_id: pid, phase, discipline, name, unit, planned_qty: qty, weight, code: `${phase.slice(0, 2).toUpperCase()}-${String(i + 1).padStart(2, "0")}`,
+      planned_start: addDays(start, s), planned_finish: addDays(start, Math.min(span, s + len)) }];
   });
   return insReturn("wbs_items", rows);
 }

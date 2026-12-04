@@ -55,7 +55,7 @@ export default function Dashboard() {
     ...tasks.rows.filter((x) => x.status === "Submitted" && x.created_by === userId).map((x) => ({ tone: "amber", text: `Submitted for your review: ${x.title}`, sub: memberName(x.assignee), href: "/tasks" })),
     ...decisions.rows.filter((x) => x.status === "Pending" || x.status === "More information needed").map((x) => ({ tone: x.needed_by && x.needed_by < t ? "red" : "amber", text: `Decision needed: ${x.title}`, sub: x.needed_by ? `needed by ${fdate(x.needed_by)}` : "", href: "/decisions" })),
     ...permits.rows.filter((x) => x.expires_on && daysBetween(t, x.expires_on) <= 60 && x.status !== "Expired").map((x) => ({ tone: daysBetween(t, x.expires_on) < 0 ? "red" : "amber", text: `Permit expiring: ${x.name}`, sub: `${fdate(x.expires_on)} · ${x.authority ?? ""}`, href: "/r/permits" })),
-    ...stops.rows.filter((x) => x.is_open).map((x) => ({ tone: "red", text: `Open stoppage: ${x.cause ?? x.category}`, sub: `${fmt(x.hours)} h · since ${fdate(x.stop_date)}`, href: "/r/stoppages" })),
+    ...stops.rows.filter((x) => x.is_open).map((x) => ({ tone: "red", text: `Open stoppage: ${x.cause ?? x.category}`, sub: `${fmt(x.hours)} h · since ${fdate(x.stop_date)}`, href: "/stoppages" })),
     ...reports.rows.filter((x) => x.help_needed && !x.owner_remarks).map((x) => ({ tone: "amber", text: `Help requested by ${x.team}`, sub: x.help_needed, href: "/r/reports" })),
     ...tests.rows.filter((x) => x.result === "Failed").map((x) => ({ tone: "red", text: `Failed test: ${x.system} — ${x.test_name}`, sub: "", href: "/r/commissioning" })),
   ];

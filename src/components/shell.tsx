@@ -23,7 +23,7 @@ const NAV: { group: string; items: Item[] }[] = [
   { group: "Construction", items: [
     { href: "/progress", label: "Progress (all works)" },
     { href: "/underground", label: "Tunnel, shafts & penstock" },
-    { href: "/r/stoppages", label: "Stoppages & delays" },
+    { href: "/stoppages", label: "Stoppages & delays" },
     { href: "/r/reports", label: "Daily site reports" },
     { href: "/r/hse", label: "Health & safety" },
     { href: "/r/risks", label: "Risk register" },

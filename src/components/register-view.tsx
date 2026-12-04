@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useProject } from "./project-context";
 import { useTable, type Row } from "@/lib/hooks";
 import type { Register } from "@/lib/registers";
@@ -8,7 +8,8 @@ import { downloadText, fdate, fmt, toCSV } from "@/lib/util";
 import { Badge, Empty, ErrorNote, Kpi, Modal, PageHeader, statusTone } from "./ui";
 import { RecordForm, type RefOptions } from "./record-form";
 
-export function RegisterView({ reg }: { reg: Register }) {
+/** `extra` renders between the KPI row and the records table (e.g. an analysis panel). */
+export function RegisterView({ reg, extra }: { reg: Register; extra?: ReactNode }) {
   const { project, canWrite, canManage, canFinance, userId } = useProject();
   const t = useTable(reg.table, project.id, { order: reg.order, ascending: reg.ascending, enabled: !reg.finance || canFinance });
   const [edit, setEdit] = useState<Row | null | "new">(null);
@@ -65,6 +66,7 @@ export function RegisterView({ reg }: { reg: Register }) {
         </div>
       ) : null}
       <ErrorNote msg={t.error || err} />
+      {extra}
       <div className="card overflow-hidden">
         <div className="card-h">
           <input className="input max-w-xs" placeholder="Search…" value={q} onChange={(e) => setQ(e.target.value)} />
