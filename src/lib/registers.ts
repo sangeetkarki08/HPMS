@@ -367,7 +367,7 @@ REGISTERS.push(
       { key: "discipline", label: "Discipline", type: "select", options: ["Civil", "Hydromechanical", "Electromechanical", "Transmission", "Temporary works"] },
       { key: "drawing_nos", label: "Drawing nos.", table: false },
       { key: "revision", label: "Rev." },
-      { key: "stage", label: "Status", type: "select", options: ["Issued for construction", "For approval", "Approved", "Comments issued", "Superseded", "As-built"], def: "Issued for construction" },
+      { key: "stage", label: "Status", type: "select", options: ["Issued for construction", "For information", "For approval", "Approved", "Comments issued", "Superseded", "As-built"], def: "Issued for construction" },
       { key: "issued_by", label: "Issued by", table: false },
       { key: "issued_on", label: "Issued on", type: "date" },
       { key: "received_on", label: "Received at site", type: "date", table: false },
