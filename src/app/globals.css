@@ -1,0 +1,31 @@
+@import "tailwindcss";
+
+@theme {
+  --color-brand-50: #eef7fb;
+  --color-brand-100: #d5ecf5;
+  --color-brand-500: #1d7fa8;
+  --color-brand-600: #156a8f;
+  --color-brand-700: #0f5574;
+  --color-brand-900: #0a2f42;
+  --font-sans: "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+
+html, body { background: #f5f7f9; color: #0f172a; }
+
+@layer components {
+  .card { @apply rounded-xl border border-slate-200 bg-white shadow-sm; }
+  .card-h { @apply flex items-center justify-between gap-3 border-b border-slate-100 px-4 py-3; }
+  .card-t { @apply text-sm font-semibold text-slate-800; }
+  .btn { @apply inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed; }
+  .btn-primary { @apply border-brand-600 bg-brand-600 text-white hover:bg-brand-700; }
+  .btn-danger { @apply border-red-200 text-red-700 hover:bg-red-50; }
+  .btn-sm { @apply px-2 py-1 text-xs; }
+  .input { @apply w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100; }
+  .label { @apply mb-1 block text-xs font-medium text-slate-600; }
+  .tbl { @apply w-full text-left text-sm; }
+  .tbl th { @apply whitespace-nowrap border-b border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold uppercase tracking-wide text-slate-500; }
+  .tbl td { @apply border-b border-slate-100 px-3 py-2 align-top; }
+  .tbl tr:hover td { @apply bg-slate-50/60; }
+  .muted { @apply text-sm text-slate-500; }
+  .page-title { @apply text-xl font-semibold text-slate-900; }
+}

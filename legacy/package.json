@@ -1,0 +1,10 @@
+{
+  "name": "hpms",
+  "productName": "HPMS — Progress Tracking",
+  "version": "2.0.0",
+  "description": "Simple hydropower project progress tracking system (web, cloud-synced)",
+  "license": "MIT",
+  "scripts": {
+    "serve": "npx serve ."
+  }
+}

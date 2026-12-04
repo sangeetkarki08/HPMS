@@ -1,21 +1,16 @@
-# Dependencies
 node_modules/
-
-# Desktop build output (Electron / electron-builder)
-dist-desktop/
-dist/
+.next/
 out/
+build/
+*.tsbuildinfo
+next-env.d.ts
 
-# Capacitor: generated web bundle + native projects (regenerate from source)
-www/
-android/
-ios/
+# secrets: never commit
+.env
+.env.*
+!.env.example
 
-# Logs & OS cruft
-*.log
+.vercel
 .DS_Store
 Thumbs.db
-
-# Editor
-.vscode/
-.idea/
+npm-debug.log*
