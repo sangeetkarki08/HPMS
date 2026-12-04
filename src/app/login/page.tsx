@@ -41,6 +41,14 @@ function LoginForm() {
     } finally { setBusy(false); }
   };
 
+  const forgot = async () => {
+    if (!email) { setMsg({ ok: false, text: "Enter your email above first." }); return; }
+    setBusy(true); setMsg(null);
+    const { error } = await supabaseBrowser().auth.resetPasswordForEmail(email, { redirectTo: `${window.location.origin}/auth/callback?next=/account` });
+    setBusy(false);
+    setMsg(error ? { ok: false, text: error.message } : { ok: true, text: "If that email has an account, a link to set a new password is on its way. Check spam too." });
+  };
+
   return (
     <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-brand-900 via-brand-700 to-brand-500 p-4">
       <div className="w-full max-w-md">
@@ -65,6 +73,7 @@ function LoginForm() {
             {mode !== "magic" ? (
               <label className="block"><span className="label">Password</span><input className="input" type="password" autoComplete={mode === "up" ? "new-password" : "current-password"} minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} required /></label>
             ) : null}
+            {mode === "in" ? <button type="button" onClick={forgot} className="text-xs text-brand-600 hover:underline">Forgot password?</button> : null}
             {msg ? <div className={`rounded-lg px-3 py-2 text-sm ${msg.ok ? "bg-emerald-50 text-emerald-700" : "bg-red-50 text-red-700"}`}>{msg.text}</div> : null}
             <button className="btn btn-primary w-full py-2" disabled={busy}>
               {busy ? "Please wait…" : mode === "in" ? "Sign in" : mode === "up" ? "Create account" : "Send sign-in link"}

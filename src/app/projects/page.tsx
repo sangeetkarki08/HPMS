@@ -50,7 +50,7 @@ export default function ProjectsPage() {
       <header className="bg-brand-900 text-white">
         <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-4">
           <div><div className="text-lg font-semibold">HydroWatch</div><div className="text-xs text-brand-100/70">Hydropower project monitoring</div></div>
-          <div className="flex items-center gap-3 text-sm"><span className="hidden text-brand-100/80 sm:inline">{email}</span><button className="btn btn-sm" onClick={signOut}>Sign out</button></div>
+          <div className="flex items-center gap-3 text-sm"><Link href="/account" className="hidden text-brand-100/80 hover:text-white sm:inline">{email}</Link><button className="btn btn-sm" onClick={signOut}>Sign out</button></div>
         </div>
       </header>
       <main className="mx-auto max-w-5xl p-4 sm:p-6">
