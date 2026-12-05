@@ -11,7 +11,6 @@ type Item = { href: string; label: string; finance?: boolean };
 const NAV: { group: string; items: Item[] }[] = [
   { group: "Overview", items: [
     { href: "", label: "Dashboard" },
-    { href: "/reporting", label: "Bank & progress reporting" },
     { href: "/messages", label: "Messages" },
     { href: "/correspondence", label: "Correspondence (letters)" },
     { href: "/tasks", label: "Tasks & instructions" },
